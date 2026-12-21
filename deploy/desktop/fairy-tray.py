@@ -1,0 +1,109 @@
+#!/usr/bin/python3
+"""Fairy desktop companion. Run as the signed-in desktop user."""
+import fcntl
+import json
+import subprocess
+import time
+from pathlib import Path
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("AyatanaAppIndicator3", "0.1")
+gi.require_version("Notify", "0.7")
+from gi.repository import Gtk, GLib, AyatanaAppIndicator3 as Indicator, Notify
+
+root = Path("/var/lib/fairy-desktop")
+consent = root / "consent/enabled"
+prefs = Path(GLib.get_user_config_dir()) / "fairy-desktop/notifications"
+lock = (Path(GLib.get_user_runtime_dir()) / "fairy-tray.lock").open("a")
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    raise SystemExit(0)
+since = time.time()
+seen = set()
+Notify.init("Fairy Agent")
+icon = Indicator.Indicator.new("fairy-agent", "fairy-agent-tray",
+                               Indicator.IndicatorCategory.APPLICATION_STATUS)
+icon.set_status(Indicator.IndicatorStatus.ACTIVE)
+menu = Gtk.Menu()
+status = Gtk.MenuItem(label="Fairy Agent")
+status.set_sensitive(False)
+toggle = Gtk.MenuItem(label="Start agent")
+alerts = Gtk.CheckMenuItem(label="Allow desktop notifications")
+alerts.set_active(prefs.is_file())
+startup = Path(GLib.get_user_config_dir()) / "autostart/fairy-agent-tray.desktop"
+login = Gtk.CheckMenuItem(label="Start tray at sign-in")
+login.set_active(startup.is_file())
+quit_item = Gtk.MenuItem(label="Exit tray")
+for item in (status, toggle, alerts, login, quit_item):
+    menu.append(item)
+menu.show_all()
+icon.set_menu(menu)
+
+
+def change_preference(item):
+    global since
+    since = time.time()
+    if item.get_active():
+        prefs.parent.mkdir(parents=True, exist_ok=True)
+        prefs.touch(mode=0o600)
+    else:
+        prefs.unlink(missing_ok=True)
+        consent.unlink(missing_ok=True)
+
+
+def refresh():
+    try:
+        state = subprocess.run(["/usr/bin/systemctl", "is-active", "fairy-agent.service"],
+                               capture_output=True, text=True, timeout=1).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        state = "unknown"
+    status.set_label("Fairy Agent · " + state)
+    toggle.set_sensitive(state in ("active", "inactive", "failed"))
+    toggle.set_label("Stop agent" if state == "active" else "Start agent")
+    if not alerts.get_active():
+        return True
+    try:
+        consent.touch(mode=0o644)
+        paths = set((root / "inbox").glob("notice-*.tmp.json"))
+        seen.intersection_update(paths)
+        for path in sorted(paths - seen):
+            info = path.stat()
+            if info.st_mtime >= since and info.st_size <= 4096:
+                msg = json.loads(path.read_text(encoding="utf-8"))
+                if msg["expires"] > time.time():
+                    Notify.Notification.new("Fairy | Administrator message",
+                        GLib.markup_escape_text(msg["message"]), "fairy-agent-tray").show()
+            seen.add(path)
+    except (OSError, ValueError, KeyError, GLib.Error) as err:
+        status.set_label("Fairy · Desktop inbox unavailable")
+        print(type(err).__name__, flush=True)
+    return True
+
+
+def set_login(item):
+    if item.get_active():
+        startup.parent.mkdir(parents=True, exist_ok=True)
+        startup.write_text("[Desktop Entry]\nType=Application\nName=Fairy Agent\n"
+                           "Exec=/usr/local/bin/fairy-tray\nTerminal=false\n", encoding="utf-8")
+    else:
+        startup.unlink(missing_ok=True)
+
+
+def service_action(item):
+    action = "stop" if item.get_label() == "Stop agent" else "start"
+    subprocess.Popen(["/usr/bin/systemctl", action, "fairy-agent.service"])
+
+
+toggle.connect("activate", service_action)
+login.connect("toggled", set_login)
+alerts.connect("toggled", change_preference)
+quit_item.connect("activate", lambda *_: Gtk.main_quit())
+refresh()
+GLib.timeout_add_seconds(3, refresh)
+try:
+    Gtk.main()
+finally:
+    consent.unlink(missing_ok=True)
+    Notify.uninit()

@@ -76,6 +76,7 @@ jobs:
           # and every file is covered by the signed SHA256SUMS.
           deploy="install.sh install.ps1 install-fairy-agent.ps1 fairy-agent.service fairy-agent-update.service fairy-agent-power.polkit.rules fairy-agent-update.polkit.rules fairy-agent.tmpfiles.conf uninstall-fairy-agent.sh uninstall-fairy-agent.ps1 fairy-agent-uninstall.service fairy-agent-uninstall.polkit.rules"
           for f in $deploy; do cp "deploy/$f" "dist/$f"; done
+          for f in deploy/desktop/*; do cp "$f" dist/; deploy="$deploy ${f##*/}"; done
           (cd dist && sha256sum fairy-agent-windows-amd64.exe fairy-agent-linux-amd64 fairy-agent-linux-arm64 VERSION $deploy > SHA256SUMS)
           cat dist/SHA256SUMS
 

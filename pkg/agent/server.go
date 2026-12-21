@@ -160,14 +160,15 @@ type Deps struct {
 
 // Agent answers the panel.
 type Agent struct {
-	cfg     *Config
-	d       Deps
-	readH   [32]byte
-	ctlH    [32]byte
-	hasCtl  bool
-	control *limiter
-	badAuth *limiter
-	never   map[string]bool
+	cfg          *Config
+	d            Deps
+	readH        [32]byte
+	ctlH         [32]byte
+	desktopInbox string
+	hasCtl       bool
+	control      *limiter
+	badAuth      *limiter
+	never        map[string]bool
 
 	mu           sync.Mutex
 	lastLog      map[string]time.Time
@@ -194,7 +195,7 @@ type Agent struct {
 
 // New builds the agent. tokens come from Config.LoadTokens.
 func New(cfg *Config, tokens Tokens, d Deps) *Agent {
-	a := &Agent{cfg: cfg, d: d, readH: sha256.Sum256([]byte(tokens.Read)),
+	a := &Agent{desktopInbox: desktopDir(), cfg: cfg, d: d, readH: sha256.Sum256([]byte(tokens.Read)),
 		control: newLimiter(cfg.ControlRatePerMin, time.Minute), badAuth: newLimiter(20, time.Minute),
 		lastLog: map[string]time.Time{}, never: map[string]bool{}, now: time.Now, sampling: make(chan struct{}, 1),
 		tempWait: localTempWait, procWaiters: make(chan struct{}, maxProcessWaiters), fanStatuses: make(chan struct{}, maxFanStatus)}
@@ -395,6 +396,7 @@ func (a *Agent) Handler() http.Handler {
 		"/wol":              {method: http.MethodPost, control: true, budget: budgetControl, feature: func() bool { return a.d.WOL != nil }, code: "wol_disabled", h: a.wol},
 		"/update":           {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: func() bool { return a.d.Updater != nil }, code: "self_update_disabled", h: a.update},
 		"/bmc/power":        {method: http.MethodPost, control: true, budget: budgetControl, feature: func() bool { return a.d.BMCRelay != nil }, code: "bmc_relay_disabled", h: a.bmcPower},
+		"/desktop/notify":   {method: http.MethodPost, control: true, budget: budgetControl, feature: a.desktopEnabled, code: "desktop_notifications_disabled", h: a.desktopNotify},
 		api.PathUninstall:   {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: a.uninstallOn, code: api.CodeUninstallDisabled, h: a.uninstall},
 		api.PathHelperStop:  {method: http.MethodPost, control: true, budget: budgetControl, feature: a.hasHelper, h: a.helperStop},
 		api.PathHelperStart: {method: http.MethodPost, control: true, budget: budgetControl, feature: a.hasHelper, h: a.helperStart},
@@ -765,7 +767,7 @@ func (a *Agent) Features() map[string]bool {
 	return map[string]bool{"processes": a.cfg.ProcessesEnabled(), "cmdline": a.cfg.ProcessesEnabled() && a.cfg.CmdlineEnabled(),
 		"fan_control": a.d.Fan != nil, "power_control": a.d.Power != nil, "wol_relay": a.d.WOL != nil,
 		"self_update": a.d.Updater != nil, "bmc_relay": a.d.BMCRelay != nil, api.FeaturePlugSwitching: a.d.Plugs.Switching(),
-		"uninstall": a.uninstallOn()}
+		"desktop_notifications": a.desktopEnabled(), "uninstall": a.uninstallOn()}
 }
 
 // PairInfo is the /pair answer without the tokens.

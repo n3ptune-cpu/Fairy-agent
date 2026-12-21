@@ -1,5 +1,59 @@
 # fairy-agent
 
+## Optional Windows and Linux desktop tray
+
+Install the matching agent release first. The tray runs separately as one
+designated desktop user. The agent service continues to run when the tray
+exits. It never gives its control or read token to the desktop. Existing
+headless installs need no tray. Download the files below from the same
+verified Fairy-agent release, or use the files in `deploy/desktop`.
+
+**Windows**. Put `install-windows.ps1` and `fairy-tray.ps1` together. In
+Administrator PowerShell run the first command, replacing the account name.
+Run the second command as that desktop user in an ordinary PowerShell window.
+
+```powershell
+.\install-windows.ps1 -DesktopUser 'COMPUTER\username'
+Start-Process -WindowStyle Hidden -FilePath powershell.exe -ArgumentList '-NoProfile -STA -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
+```
+
+**Linux**. Requires a graphical session with an AppIndicator host, GTK 3,
+Python 3.9+, PyGObject, AyatanaAppIndicator3, libnotify and POSIX ACLs.
+On Debian or Ubuntu the relevant packages are `python3-gi gir1.2-gtk-3.0
+gir1.2-ayatanaappindicator3-0.1 gir1.2-notify-0.7 acl`. GNOME may need the
+AppIndicator extension. Put `install-linux.sh`, `fairy-agent-tray.svg` and
+`fairy-tray.py` together. From the desktop account run:
+
+```sh
+sudo sh ./install-linux.sh "$USER"
+sudo systemctl restart fairy-agent
+fairy-tray
+```
+
+Right-click the icon for service status, **Stop agent**, **Start agent**,
+**Start tray at sign-in**, notification consent and **Exit tray**. Starting
+or stopping the service uses UAC or systemd authorization. Stopping interrupts
+monitoring and remote controls until the service is started again. It does
+not change the service's boot setting.
+
+**Allow desktop notifications** is off by default. It requires a paired machine
+with a control token. No additional passkey is needed for messages. The tray
+refreshes local consent every three seconds. The agent stops accepting messages
+when the marker is removed or 15 seconds after its last refresh. Once an admin
+sends a message, the agent writes it to a restricted local inbox for about a
+minute. It contains only the text and expiry. Messages are plain text, at most
+240 characters, never commands. They may appear on a lock screen. Windows uses
+the notification area and Linux uses libnotify. System settings may suppress
+delivery. Turning consent off skips pending messages. A stopped tray never
+replays previous notices at startup.
+
+Tray setup is a separate one-time installation, and service updates do not
+replace desktop scripts. To update the tray, exit it and replace the installed
+script with its verified newer version as administrator, retaining permissions.
+For removal disable sign-in startup, turn off notifications, exit the tray and
+remove its files. On Linux remove the desktop.conf systemd drop-in before
+removing the inbox, then reload systemd.
+
 fairy-agent is a small program you install on each computer you want to see in the Fairy panel. It answers the
 panel's questions ("how busy is the CPU, how full are the disks, which programs are running...") over your
 Tailscale network. It is one file, needs nothing else installed, and uses very little: about 15 MB of memory and
