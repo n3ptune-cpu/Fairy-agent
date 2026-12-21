@@ -340,6 +340,26 @@ elif [ -e "$UNITS/fairy-agent-uninstall.service" ]; then
   say "removed $UNITS/fairy-agent-uninstall.service (uninstall from the panel is off)"
 fi
 
+# 8b. the desktop tray, only on a desktop, for the person who ran sudo. The panel has no say in it. Its files come
+#     from the same release and must match the same SHA256SUMS. A failure here never stops the agent install.
+tray() {
+  for f in install-linux.sh fairy-tray.py fairy-agent-tray.svg; do
+    want="$(awk -v n="$f" '$2 == n || $2 == "*" n { print $1 }' "$TMP/SHA256SUMS")"
+    [ -n "$want" ] || return 1
+    curl -fsSL --proto '=https,file' --proto-redir '=https' --retry 3 -o "$TMP/$f" "$BASE/$f" || return 1
+    [ "$(sha256sum "$TMP/$f" | awk '{ print $1 }')" = "$want" ] || return 1
+  done
+  if command -v apt-get >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 gir1.2-notify-0.7 acl </dev/null >/dev/null || return 1
+  fi
+  /usr/bin/python3 -c 'import gi; gi.require_version("AyatanaAppIndicator3", "0.1"); gi.require_version("Notify", "0.7")' 2>/dev/null || return 1
+  sh "$TMP/install-linux.sh" "$SUDO_USER" </dev/null >/dev/null
+}
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ "$(systemctl get-default 2>/dev/null)" = graphical.target ]; then
+  if tray; then say "desktop tray installed for $SUDO_USER: it starts at the next sign-in"
+  else say "WARNING: the desktop tray was not installed (the agent is not affected)"; fi
+fi
+
 systemctl daemon-reload
 systemctl enable -q fairy-agent
 systemctl restart fairy-agent

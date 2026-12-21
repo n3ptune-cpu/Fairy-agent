@@ -192,6 +192,21 @@ try {
     & $ps @instArgs
     if ($LASTEXITCODE -ne 0) { throw 'install-fairy-agent.ps1 failed (see above); nothing was paired' }
 
+    # The desktop tray, for the person signed in at this PC. The panel has no say in it. Its files come from the
+    # same release and must match the same SHA256SUMS. A failure here never stops the agent install.
+    try {
+        foreach ($f in 'install-windows.ps1', 'fairy-tray.ps1') {
+            if (-not $sums.ContainsKey($f)) { throw "$f is not in this release" }
+            Invoke-WebRequest -UseBasicParsing -Uri "$ReleaseUrl/$f" -OutFile (Join-Path $dir $f)
+            Assert-Checked $f
+        }
+        $trayArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $dir 'install-windows.ps1'))
+        $desktopUser = (Get-CimInstance Win32_ComputerSystem).UserName
+        if ($desktopUser) { $trayArgs += @('-DesktopUser', $desktopUser) }
+        & $ps @trayArgs
+        if ($LASTEXITCODE -ne 0) { throw 'install-windows.ps1 failed (see above)' }
+    } catch { Write-Warning "the desktop tray was not installed (the agent is not affected): $_" }
+
     if (Test-Path -LiteralPath $kept) {
         # never older: a newer fairy-agent is installed and was kept, so it is not the downloaded program
         Write-Host ('fairy: pairing with the installed fairy-agent ' + (Get-Content -LiteralPath $kept -TotalCount 1))

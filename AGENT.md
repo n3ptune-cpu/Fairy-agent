@@ -2,20 +2,24 @@
 
 ## Optional Windows and Linux desktop tray
 
+The Add host installers set up the tray on desktops by themselves. The panel cannot install or control it.
+Run the installer again (Re-pair) to add or update it on a machine that already has the agent. The steps
+below are for doing it by hand.
+
 Install the matching agent release first. The tray runs separately as one
 designated desktop user. The agent service continues to run when the tray
 exits. It never gives its control or read token to the desktop. Existing
 headless installs need no tray. Download the files below from the same
 verified Fairy-agent release, or use the files in `deploy/desktop`.
 
-**Windows**. Put `install-windows.ps1` and `fairy-tray.ps1` together. In
-Administrator PowerShell run the first command, replacing the account name.
-Run the second command as that desktop user in an ordinary PowerShell window.
+**Windows**. In Administrator PowerShell, signed in as the desktop user:
 
 ```powershell
-.\install-windows.ps1 -DesktopUser 'COMPUTER\username'
-Start-Process -WindowStyle Hidden -FilePath powershell.exe -ArgumentList '-NoProfile -STA -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
+$f="$env:TEMP\fairy-setup.ps1"; iwr https://github.com/n3ptune-cpu/Fairy-agent/releases/latest/download/install-windows.ps1 -OutFile $f -UseBasicParsing; powershell -ExecutionPolicy Bypass -File $f
 ```
+
+This installs the tray, starts it and sets it to start at sign-in. Run it again to update
+the tray. From a separate administrator account, add `-DesktopUser 'COMPUTER\username'`.
 
 **Linux**. Requires a graphical session with an AppIndicator host, GTK 3,
 Python 3.9+, PyGObject, AyatanaAppIndicator3, libnotify and POSIX ACLs.
@@ -48,7 +52,7 @@ delivery. Turning consent off skips pending messages. A stopped tray never
 replays previous notices at startup.
 
 Tray setup is a separate one-time installation, and service updates do not
-replace desktop scripts. To update the tray, exit it and replace the installed
+replace desktop scripts. To update the Linux tray, exit it and replace the installed
 script with its verified newer version as administrator, retaining permissions.
 For removal disable sign-in startup, turn off notifications, exit the tray and
 remove its files. On Linux remove the desktop.conf systemd drop-in before

@@ -9,8 +9,6 @@ $instance = [Threading.Mutex]::new($true, "Local\FairyDesktopTray", [ref]$create
 if (!$created) { exit }
 $tray = New-Object Windows.Forms.NotifyIcon
 $menu = New-Object Windows.Forms.ContextMenuStrip
-$menu.BackColor = [Drawing.ColorTranslator]::FromHtml('#0a0a0a')
-$menu.ForeColor = [Drawing.Color]::White
 $menu.RenderMode = 'System'
 $statusLine = $menu.Items.Add('Fairy Agent')
 $statusLine.Enabled = $false
@@ -29,7 +27,7 @@ $login.add_Click({
     }
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($startup)
     $link.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    $link.Arguments = '-NoProfile -STA -WindowStyle Hidden -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
+    $link.Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
     $link.Save()
 })
 $quit = $menu.Items.Add('Exit tray')
