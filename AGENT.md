@@ -12,10 +12,16 @@ exits. It never gives its control or read token to the desktop. Existing
 headless installs need no tray. Download the files below from the same
 verified Fairy-agent release, or use the files in `deploy/desktop`.
 
-**Windows**. In Administrator PowerShell, signed in as the desktop user:
+**Windows**. Use the Add host installer to fetch and verify the tray automatically.
+For a manual install, put `install-windows.ps1`, `fairy-tray.ps1`,
+`SHA256SUMS`, `SHA256SUMS.sig` and `VERSION` from the same release in one folder.
+In Administrator PowerShell, signed in as the desktop user, run:
 
 ```powershell
-$f="$env:TEMP\fairy-setup.ps1"; iwr https://github.com/n3ptune-cpu/Fairy-agent/releases/latest/download/install-windows.ps1 -OutFile $f -UseBasicParsing; powershell -ExecutionPolicy Bypass -File $f
+& "C:\Program Files\Fairy\fairy-agent.exe" verify-release .
+# Continue only when verification succeeds and lists both scripts.
+Unblock-File -LiteralPath .\install-windows.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\install-windows.ps1
 ```
 
 This installs the tray, starts it and sets it to start at sign-in. Run it again to update
@@ -667,6 +673,12 @@ ls /etc/polkit-1/rules.d | grep fairy
 Expected: only `49-fairy-agent-power.rules` and / or `49-fairy-agent-update.rules`, matching what is switched
 on. No output means neither feature is on.
 
+The Linux installer automatically adds systemd access to the NVIDIA control device
+and numbered GPU devices it finds. If NVIDIA was installed after Fairy, or a
+binary-only update left a service with no NVIDIA readings, run
+`sudo fairy-agent setup-nvidia` once. It refreshes Fairy's generated drop-in and
+restarts the running agent, with its pairing and other systemd settings intact.
+
 Temperatures, fans and voltages of the board come from `/sys/class/hwmon` and need nothing extra. So do AMD
 graphics (built-in Radeon or a Radeon card): the agent reads the files the `amdgpu` kernel driver publishes under
 `/sys/class/drm/card*/device/` (busy %, VRAM, and from the card's hwmon the temperature and watts). Nothing to
@@ -721,6 +733,21 @@ call's error), "same card" for further entries of a card, the number of cards re
 
 If the firewall on the machine is on (nftables/ufw), allow TCP 9101 only on `tailscale0`, e.g.
 `ufw allow in on tailscale0 to any port 9101 proto tcp`.
+
+### Linux thermal profiles
+
+On Linux hosts that expose ACPI platform profiles and run a compatible system
+power-profile daemon such as tuned-ppd or power-profiles-daemon, Fairy can
+select a firmware-managed thermal profile from the agent page. This setting
+does not edit motherboard PWM values or replace the firmware fan curve.
+
+To opt in on a paired machine with a control token and approval trust, install
+the signed release's `fairy-agent-platform-profile.polkit.rules` in
+`/etc/polkit-1/rules.d/49-fairy-agent-platform-profile.rules`, owned by root,
+then set `platform_profile_control: true` in the agent config and restart
+Fairy Agent. The rule only authorizes the Fairy service account to switch
+system power profiles. The agent still verifies the Pocket ID approval for
+each requested profile and reports the active profile it reads back.
 
 ### Check your Linux agents: are the sandbox lines still on?
 

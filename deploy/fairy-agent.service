@@ -68,6 +68,7 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 # Devices: none except NVIDIA GPUs (nvidia-smi) and the IPMI device (ipmitool, only if ipmi is enabled).
+# The installer also adds exact NVIDIA device paths when it detects the NVIDIA driver.
 DevicePolicy=closed
 DeviceAllow=char-nvidia-frontend rw
 DeviceAllow=char-nvidia-uvm rw

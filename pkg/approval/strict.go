@@ -21,7 +21,9 @@ import (
 //     tied to their own verbs (isFan, isShutdown), and a run covers an update and a shutdown and nothing else
 //     (runCover);
 //   - there is no ticket for it: an approval answers a challenge of this machine, which lives ChallengeTTL.
-func isStrict(verb string) bool { return verb == api.ApproveSocketSet || verb == api.ApproveUninstall }
+func isStrict(verb string) bool {
+	return verb == api.ApproveSocketSet || verb == api.ApproveUninstall || verb == api.ApproveDesktopLock || verb == api.ApproveFanFloor || verb == api.ApprovePlatformProfile
+}
 
 // strictOff is the answer to a strict request on a machine without a trust file.
 func strictOff() *Refusal {

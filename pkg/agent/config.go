@@ -61,16 +61,17 @@ type Config struct {
 	// HideHostDetails sends no hostname, a generic OS name and no hardware block.
 	HideHostDetails bool `yaml:"hide_host_details"`
 
-	Processes    ProcessesConfig    `yaml:"processes"`
-	GPU          GPUConfig          `yaml:"gpu"`
-	Sensors      SensorsConfig      `yaml:"sensors"`
-	IPMI         IPMIConfig         `yaml:"ipmi"`
-	FanControl   FanConfig          `yaml:"fan_control"`
-	PowerControl PowerControlConfig `yaml:"power_control"`
-	WOL          WOLConfig          `yaml:"wol"`
-	SelfUpdate   SelfUpdateConfig   `yaml:"self_update"`
-	BMCRelay     BMCRelayConfig     `yaml:"bmc_relay"`
-	Uninstall    UninstallConfig    `yaml:"uninstall"`
+	Processes              ProcessesConfig    `yaml:"processes"`
+	GPU                    GPUConfig          `yaml:"gpu"`
+	Sensors                SensorsConfig      `yaml:"sensors"`
+	IPMI                   IPMIConfig         `yaml:"ipmi"`
+	PlatformProfileControl bool               `yaml:"platform_profile_control"`
+	FanControl             FanConfig          `yaml:"fan_control"`
+	PowerControl           PowerControlConfig `yaml:"power_control"`
+	WOL                    WOLConfig          `yaml:"wol"`
+	SelfUpdate             SelfUpdateConfig   `yaml:"self_update"`
+	BMCRelay               BMCRelayConfig     `yaml:"bmc_relay"`
+	Uninstall              UninstallConfig    `yaml:"uninstall"`
 
 	// ControlRatePerMin limits POST requests for the whole agent, a minute: control requests (fan, power,
 	// Wake-on-LAN, BMC relay, self-update, helper stop / start, the first-time set of the approval trust) all
@@ -225,7 +226,7 @@ func (c *Config) IPMISensors() bool { return c.IPMI.Enabled && boolOr(c.IPMI.Sen
 // ControlEnabled reports whether any POST feature is on (then a control token is required).
 func (c *Config) ControlEnabled() bool {
 	return c.FanControl.Enabled || c.PowerControl.Enabled || c.WOL.Enabled || c.SelfUpdate.Enabled || c.BMCRelay.Enabled ||
-		c.Uninstall.Enabled || c.HomeAssistant.Switching
+		c.Uninstall.Enabled || c.HomeAssistant.Switching || c.PlatformProfileControl
 }
 
 var (

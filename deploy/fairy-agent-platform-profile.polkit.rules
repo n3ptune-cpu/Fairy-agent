@@ -1,0 +1,9 @@
+// Optional: /etc/polkit-1/rules.d/49-fairy-agent-platform-profile.rules
+polkit.addRule(function (action, subject) {
+    if (subject.user === "fairy-agent" && [
+        "org.freedesktop.UPower.PowerProfiles.switch-profile",
+        "net.hadess.PowerProfiles.switch-profile"
+    ].indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+});

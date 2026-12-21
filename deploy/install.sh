@@ -360,6 +360,13 @@ if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ "$(systemctl get-def
   else say "WARNING: the desktop tray was not installed (the agent is not affected)"; fi
 fi
 
+# Prepare explicit NVIDIA device paths before the first start. The group rules
+# in the main unit are retained for driver setups where they already work.
+if [ "$KEEP" -eq 0 ] && [ -c /dev/nvidiactl ]; then
+  "$BIN" setup-nvidia --prepare ||
+    say "WARNING: could not configure NVIDIA device access (the agent can still start)"
+fi
+
 systemctl daemon-reload
 systemctl enable -q fairy-agent
 systemctl restart fairy-agent

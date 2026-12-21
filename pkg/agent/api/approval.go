@@ -284,7 +284,10 @@ const (
 	// else to choose. Like socket_set it is never carried out without an approval (409 approval_off on a
 	// machine without a trust file), its approval's list must hold exactly this one entry, and no window, run
 	// or ticket stands in for it (pkg/approval, strict.go).
-	ApproveUninstall = "uninstall"
+	ApproveUninstall       = "uninstall"
+	ApproveDesktopLock     = "desktop_lock"
+	ApprovePlatformProfile = "platform_profile"
+	ApproveFanFloor        = "fan_floor"
 )
 
 // Limits of the socket_set request. With them its canonical text is at most 116 bytes (MaxApprovalRequest is
@@ -450,6 +453,22 @@ func (r ApprovalRequest) Canonical() (string, error) {
 		return nil
 	}
 	switch r.Verb {
+	case ApprovePlatformProfile:
+		if err := only("mode"); err != nil {
+			return "", err
+		}
+		if !ValidPlatformProfile(*r.Mode) {
+			return "", errors.New("unknown platform profile")
+		}
+		return ApprovePlatformProfile + " mode=" + *r.Mode, nil
+	case ApproveFanFloor:
+		if err := only("source", "percent"); err != nil {
+			return "", err
+		}
+		if !ValidFanFloorChannel(*r.Source) || *r.Percent < 0 || *r.Percent > 100 {
+			return "", errors.New("fan minimum requires a configured group and 0-100 percent")
+		}
+		return ApproveFanFloor + " source=" + *r.Source + " percent=" + strconv.Itoa(*r.Percent), nil
 	case ApproveFanSet:
 		if err := only("zone", "percent"); err != nil {
 			return "", err
@@ -543,6 +562,11 @@ func (r ApprovalRequest) Canonical() (string, error) {
 			return "", err
 		}
 		return "socket_set source=" + *r.Source + " socket=" + *r.Socket + " to=" + *r.To + " tag=" + *r.Tag, nil
+	case ApproveDesktopLock:
+		if err := only(); err != nil {
+			return "", err
+		}
+		return ApproveDesktopLock, nil
 	case ApproveUninstall:
 		if err := only(); err != nil {
 			return "", err
@@ -552,6 +576,16 @@ func (r ApprovalRequest) Canonical() (string, error) {
 	// the sentence of v0.8.0, byte for byte (the two verbs of a run, socket_set and uninstall are known verbs
 	// and never get here)
 	return "", errors.New("verb must be fan_set, fan_mode, power, apply_update or trust_set")
+}
+
+// ValidPlatformProfile reports whether a profile is part of the Linux power profiles API.
+func ValidPlatformProfile(mode string) bool {
+	return mode == "power-saver" || mode == "balanced" || mode == "performance"
+}
+
+// ValidFanFloorChannel lists the video, processor and case fan groups known to the Windows plugin.
+func ValidFanFloorChannel(channel string) bool {
+	return channel == "cpu" || channel == "gpu" || channel == "case"
 }
 
 // ParseRunRequest reads the canonical text of a run request (run_arm or run_go) back into the request. It

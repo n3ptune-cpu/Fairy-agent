@@ -87,6 +87,7 @@ const usage = `fairy-agent: reports this machine's metrics to the Fairy panel (s
                                             a fixed speed may be set (what the agent does itself when it stops).
                                             Linux: fairy-agent.service runs it after the agent has ended for any
                                             reason (ExecStopPost). No options: it reads the installed config.yaml
+  fairy-agent setup-nvidia                  Linux (root): refresh systemd access to detected NVIDIA devices
   fairy-agent setup-self-update [--helper]  Windows (Administrator), safe to run again: moves the agent to its
                                             own account NT SERVICE\fairy-agent (from LocalService or LocalSystem),
                                             sets the folder permissions, the fairy-agent-update service, and the
@@ -172,6 +173,8 @@ func main() {
 		os.Exit(applyUpdate(*cfgPath))
 	case "fans-auto":
 		os.Exit(fansAutoCmd(args, os.Stdout, os.Stderr))
+	case "setup-nvidia":
+		os.Exit(setupNvidiaCmd(args, os.Stdout, os.Stderr))
 	case "setup-self-update":
 		_ = fs.Parse(args)
 		if err := setup(*cfgPath, *withHelper, true); err != nil {

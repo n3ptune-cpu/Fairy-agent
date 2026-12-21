@@ -387,19 +387,24 @@ type route struct {
 // Handler is the agent's HTTP handler.
 func (a *Agent) Handler() http.Handler {
 	routes := map[string]route{
-		"/metrics":          {method: http.MethodGet, h: a.metrics},
-		"/processes":        {method: http.MethodGet, busy: a.procWaiters, h: a.processes},
-		"/fan/status":       {method: http.MethodGet, busy: a.fanStatuses, h: a.fanStatus},
-		"/fan/mode":         {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: func() bool { return a.d.Fan != nil }, code: "fan_control_disabled", h: a.fanMode},
-		"/fan/duty":         {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: func() bool { return a.d.Fan != nil }, code: "fan_control_disabled", h: a.fanDuty},
-		"/power":            {method: http.MethodPost, control: true, maxBody: approvalBody, feature: func() bool { return a.d.Power != nil }, code: "power_control_disabled", h: a.power},
-		"/wol":              {method: http.MethodPost, control: true, budget: budgetControl, feature: func() bool { return a.d.WOL != nil }, code: "wol_disabled", h: a.wol},
-		"/update":           {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: func() bool { return a.d.Updater != nil }, code: "self_update_disabled", h: a.update},
-		"/bmc/power":        {method: http.MethodPost, control: true, budget: budgetControl, feature: func() bool { return a.d.BMCRelay != nil }, code: "bmc_relay_disabled", h: a.bmcPower},
-		"/desktop/notify":   {method: http.MethodPost, control: true, budget: budgetControl, feature: a.desktopEnabled, code: "desktop_notifications_disabled", h: a.desktopNotify},
-		api.PathUninstall:   {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: a.uninstallOn, code: api.CodeUninstallDisabled, h: a.uninstall},
-		api.PathHelperStop:  {method: http.MethodPost, control: true, budget: budgetControl, feature: a.hasHelper, h: a.helperStop},
-		api.PathHelperStart: {method: http.MethodPost, control: true, budget: budgetControl, feature: a.hasHelper, h: a.helperStart},
+		"/metrics":              {method: http.MethodGet, h: a.metrics},
+		"/processes":            {method: http.MethodGet, busy: a.procWaiters, h: a.processes},
+		"/platform-profile":     {method: http.MethodGet, feature: a.platformProfileEnabled, code: "platform_profile_disabled", h: a.platformProfile},
+		"/platform-profile/set": {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: a.platformProfileEnabled, code: "platform_profile_disabled", h: a.setPlatformProfile},
+		"/fan/minimum":          {method: http.MethodGet, h: a.fanFloors},
+		"/fan/minimum/set":      {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, h: a.setFanFloor},
+		"/fan/status":           {method: http.MethodGet, busy: a.fanStatuses, h: a.fanStatus},
+		"/fan/mode":             {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: func() bool { return a.d.Fan != nil }, code: "fan_control_disabled", h: a.fanMode},
+		"/fan/duty":             {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: func() bool { return a.d.Fan != nil }, code: "fan_control_disabled", h: a.fanDuty},
+		"/power":                {method: http.MethodPost, control: true, maxBody: approvalBody, feature: func() bool { return a.d.Power != nil }, code: "power_control_disabled", h: a.power},
+		"/wol":                  {method: http.MethodPost, control: true, budget: budgetControl, feature: func() bool { return a.d.WOL != nil }, code: "wol_disabled", h: a.wol},
+		"/update":               {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: func() bool { return a.d.Updater != nil }, code: "self_update_disabled", h: a.update},
+		"/bmc/power":            {method: http.MethodPost, control: true, budget: budgetControl, feature: func() bool { return a.d.BMCRelay != nil }, code: "bmc_relay_disabled", h: a.bmcPower},
+		"/desktop/lock":         {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: a.desktopLockEnabled, code: "desktop_lock_disabled", h: a.desktopLock},
+		"/desktop/notify":       {method: http.MethodPost, control: true, budget: budgetControl, feature: a.desktopEnabled, code: "desktop_notifications_disabled", h: a.desktopNotify},
+		api.PathUninstall:       {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: a.uninstallOn, code: api.CodeUninstallDisabled, h: a.uninstall},
+		api.PathHelperStop:      {method: http.MethodPost, control: true, budget: budgetControl, feature: a.hasHelper, h: a.helperStop},
+		api.PathHelperStart:     {method: http.MethodPost, control: true, budget: budgetControl, feature: a.hasHelper, h: a.helperStart},
 		// the passkey approval of the routes above (approval.go)
 		api.PathApprovalChallenge: {method: http.MethodPost, control: true, budget: budgetChallenge, maxBody: approvalBody, feature: a.challengeOpen, code: api.CodeApprovalDisabled, h: a.approvalChallenge},
 		api.PathApprovalTrust:     {method: http.MethodPost, control: true, budget: budgetControl, maxBody: approvalBody, feature: a.hasApproval, code: api.CodeApprovalDisabled, h: a.approvalTrust},
@@ -767,7 +772,7 @@ func (a *Agent) Features() map[string]bool {
 	return map[string]bool{"processes": a.cfg.ProcessesEnabled(), "cmdline": a.cfg.ProcessesEnabled() && a.cfg.CmdlineEnabled(),
 		"fan_control": a.d.Fan != nil, "power_control": a.d.Power != nil, "wol_relay": a.d.WOL != nil,
 		"self_update": a.d.Updater != nil, "bmc_relay": a.d.BMCRelay != nil, api.FeaturePlugSwitching: a.d.Plugs.Switching(),
-		"desktop_notifications": a.desktopEnabled(), "uninstall": a.uninstallOn()}
+		"platform_profile": a.platformProfileEnabled(), "fan_floor": len(a.fanFloorChannels()) > 0, "desktop_lock": a.desktopLockEnabled(), "desktop_notifications": a.desktopEnabled(), "uninstall": a.uninstallOn()}
 }
 
 // PairInfo is the /pair answer without the tokens.

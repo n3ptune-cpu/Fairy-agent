@@ -32,6 +32,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/n3ptune-cpu/Fairy-agent/pkg/agent/api"
@@ -390,7 +391,7 @@ func (a *Agent) approvalChallenge(w http.ResponseWriter, r *http.Request) {
 	// (challengeOpen): such a machine must answer a socket's challenge request itself, with a refusal. Every
 	// other request gets there what it always got on such a machine.
 	// The same for an uninstall, the other request that is never run without an approval.
-	if !a.hasApproval() && (err != nil || (req.Verb != api.ApproveSocketSet && req.Verb != api.ApproveUninstall)) {
+	if !a.hasApproval() && (err != nil || (req.Verb != api.ApproveSocketSet && req.Verb != api.ApproveUninstall && req.Verb != api.ApproveDesktopLock && req.Verb != api.ApproveFanFloor && req.Verb != api.ApprovePlatformProfile)) {
 		approvalDisabled(w)
 		return
 	}
@@ -408,6 +409,57 @@ func (a *Agent) approvalChallenge(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := a.featureOff(req.Verb); code != "" {
 		writeJSON(w, 404, map[string]any{"error": "that is disabled on this agent", "code": code})
+		return
+	}
+	if req.Verb == api.ApprovePlatformProfile {
+		if !slices.Contains(a.platformProfileChoices(), *req.Mode) {
+			writeJSON(w, 404, map[string]string{"error": "This thermal profile is unavailable"})
+			return
+		}
+		if a.d.Approval == nil {
+			writeRefusal(w, approval.Off())
+			return
+		}
+		challenge, ref := a.d.Approval.Challenge(req)
+		if ref != nil {
+			writeRefusal(w, ref)
+			return
+		}
+		writeJSON(w, 200, challenge)
+		return
+	}
+	if req.Verb == api.ApproveFanFloor {
+		if !a.acceptsFanFloor(*req.Source) {
+			writeJSON(w, 404, map[string]string{"code": "fan_floor_disabled", "error": "This fan group is not enabled on the PC"})
+			return
+		}
+		if a.d.Approval == nil {
+			writeRefusal(w, approval.Off())
+			return
+		}
+		challenge, ref := a.d.Approval.Challenge(req)
+		if ref != nil {
+			writeRefusal(w, ref)
+			return
+		}
+		writeJSON(w, 200, challenge)
+		return
+	}
+	if req.Verb == api.ApproveDesktopLock {
+		if !a.desktopLockEnabled() {
+			writeJSON(w, 404, map[string]string{"code": "desktop_lock_disabled", "error": "Remote lock is off in the desktop tray"})
+			return
+		}
+		if a.d.Approval == nil {
+			writeRefusal(w, approval.Off())
+			return
+		}
+		challenge, ref := a.d.Approval.Challenge(req)
+		if ref != nil {
+			writeRefusal(w, ref)
+			return
+		}
+		writeJSON(w, 200, challenge)
 		return
 	}
 	if req.Verb == api.ApproveSocketSet { // never the helper's, and never "needs none" (plug.go)

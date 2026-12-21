@@ -115,7 +115,7 @@ func (a *Agent) withSockets(ctx context.Context, rows []map[string]any) []map[st
 // any passkey check: it must answer a socket's challenge request with 409 approval_off itself, where the route
 // used to be 404 for everybody (approvalChallenge keeps that answer for every other request).
 func (a *Agent) challengeOpen() bool {
-	return a.hasApproval() || a.d.Plugs.Switching() || a.uninstallOn() // the last two: to answer approval_off
+	return a.hasApproval() || a.d.Plugs.Switching() || a.uninstallOn() || a.desktopLockEnabled() || len(a.fanFloorChannels()) != 0 || a.platformProfileEnabled()
 }
 
 // plugRefusal is the answer of POST /plug/switch for a refusal of the agent's own (the gate has its own).

@@ -2,6 +2,7 @@
 """Fairy desktop companion. Run as the signed-in desktop user."""
 import fcntl
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -21,6 +22,11 @@ try:
 except BlockingIOError:
     raise SystemExit(0)
 since = time.time()
+lock_since = since
+seen_locks = set()
+lock_consent = root / "consent/allow-lock"
+lock_pref = prefs.with_name("allow-lock")
+session = os.environ.get("XDG_SESSION_ID")
 seen = set()
 Notify.init("Fairy Agent")
 icon = Indicator.Indicator.new("fairy-agent", "fairy-agent-tray",
@@ -32,11 +38,14 @@ status.set_sensitive(False)
 toggle = Gtk.MenuItem(label="Start agent")
 alerts = Gtk.CheckMenuItem(label="Allow desktop notifications")
 alerts.set_active(prefs.is_file())
+allow_lock = Gtk.CheckMenuItem(label="Allow remote lock")
+allow_lock.set_sensitive(bool(session))
+allow_lock.set_active(bool(session) and lock_pref.is_file())
 startup = Path(GLib.get_user_config_dir()) / "autostart/fairy-agent-tray.desktop"
 login = Gtk.CheckMenuItem(label="Start tray at sign-in")
 login.set_active(startup.is_file())
 quit_item = Gtk.MenuItem(label="Exit tray")
-for item in (status, toggle, alerts, login, quit_item):
+for item in (status, toggle, alerts, allow_lock, login, quit_item):
     menu.append(item)
 menu.show_all()
 icon.set_menu(menu)
@@ -53,7 +62,39 @@ def change_preference(item):
         consent.unlink(missing_ok=True)
 
 
+def change_lock_preference(item):
+    global lock_since
+    lock_since = time.time()
+    if item.get_active():
+        lock_pref.parent.mkdir(parents=True, exist_ok=True)
+        lock_pref.touch(mode=0o600)
+    else:
+        lock_pref.unlink(missing_ok=True)
+        lock_consent.unlink(missing_ok=True)
+
+
+def refresh_lock():
+    if not session or not allow_lock.get_active():
+        return
+    try:
+        lock_consent.touch(mode=0o644)
+        paths = set((root / "inbox").glob("lock-*.tmp.json"))
+        seen_locks.intersection_update(paths)
+        for path in sorted(paths - seen_locks):
+            seen_locks.add(path)
+            info = path.stat()
+            if info.st_mtime >= lock_since and info.st_size <= 4096:
+                request = json.loads(path.read_text(encoding="utf-8"))
+                if request["expires"] > time.time():
+                    subprocess.run(["/usr/bin/loginctl", "lock-session", "--", session],
+                                   timeout=2, check=True)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as err:
+        lock_consent.unlink(missing_ok=True)
+        print(type(err).__name__, flush=True)
+
+
 def refresh():
+    refresh_lock()
     try:
         state = subprocess.run(["/usr/bin/systemctl", "is-active", "fairy-agent.service"],
                                capture_output=True, text=True, timeout=1).stdout.strip()
@@ -99,6 +140,7 @@ def service_action(item):
 toggle.connect("activate", service_action)
 login.connect("toggled", set_login)
 alerts.connect("toggled", change_preference)
+allow_lock.connect("toggled", change_lock_preference)
 quit_item.connect("activate", lambda *_: Gtk.main_quit())
 refresh()
 GLib.timeout_add_seconds(3, refresh)
@@ -106,4 +148,5 @@ try:
     Gtk.main()
 finally:
     consent.unlink(missing_ok=True)
+    lock_consent.unlink(missing_ok=True)
     Notify.uninit()
