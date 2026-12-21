@@ -31,8 +31,8 @@ if (Test-Path -LiteralPath $source) {
 $profileDir = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($user.TrimStart('*'))").ProfileImagePath
 $startup = Join-Path $profileDir 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Fairy Agent.lnk'
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($startup)
-$link.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$link.Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
+$link.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+$link.Arguments = "--headless $env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" + ' -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
 $link.Save()
 
 # Replace a running tray. Explorer starts the new one without administrator rights.

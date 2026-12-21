@@ -26,8 +26,8 @@ $login.add_Click({
         return
     }
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($startup)
-    $link.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    $link.Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
+    $link.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+    $link.Arguments = "--headless $env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" + ' -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\ProgramData\FairyDesktop\fairy-tray.ps1"'
     $link.Save()
 })
 $quit = $menu.Items.Add('Exit tray')
